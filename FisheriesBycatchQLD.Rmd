@@ -1,0 +1,822 @@
+---
+title: "FisheriesBycatchQLD"
+author: "Caterina"
+date: "2026-07-31"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  include = TRUE,
+  message = FALSE,
+  warning = FALSE)
+```
+
+# Installing the package readxl and loading the packages (readr & readxl)
+```{r}
+#install.packages("readxl")
+#install.packages("tidyverse")
+#install.packages("knitr")
+#install.packages("kableExtra")
+#install.packages("webshot2")
+library(kableExtra)
+library(readr)
+library(readxl)
+library(tidyverse)
+library(rmarkdown)
+library(knitr)
+library(ggplot2)
+library(dplyr)
+library(writexl)
+
+#setwd ("/Users/caterinapalma/Documents/University 2026/Trimester 2/MB5370 Techniques in Marine Science/Fisheries Bycatch QLD/FisheriesBycatchQLD")
+```
+
+# r reading my excel 
+```{r}
+df <- read_excel("tep-interaction-data.xlsx")
+```
+
+# I am checking the first few rows of thr dataframe using head(df) and names(df) to check the title names. 
+```{r}
+#head(df)
+#names(df)
+#view(df)
+#str(df)
+```
+# I had to group the Year column so all the 2006 rows would become one, with the summary of each years interactions. This is how many interactions there were each year. 
+```{r}
+year_totals <- df %>%
+  group_by(Year) %>%
+  summarise(Total_Interactions = sum(Total_Interactions, na.rm = TRUE))
+```
+
+# Making a plain dot plot 
+```{r}
+ggplot(year_totals, aes(x = Year, y = Total_Interactions)) +
+  geom_point() +
+  geom_line() 
+```
+
+```{r}
+ggplot(year_totals, aes(x = Year, y = Total_Interactions)) +
+  geom_line() +
+  geom_point(aes(colour = Total_Interactions), size = 4) +
+  scale_colour_gradient(
+    low = "pink",
+    high = "darkred"
+  ) +
+  labs(
+    title = "Total Interactions by Year",
+    x = "Year",
+    y = "Total Interactions",
+    colour = "Interactions"
+  ) +
+  theme_minimal()
+```
+# taking out the year 2025 
+```{r}
+year_totals25 <- df %>%
+  filter(Year != 2026) %>%
+  group_by(Year) %>%
+  summarise(Total_Interactions = sum(Total_Interactions, na.rm = TRUE))
+```
+
+```{r}
+ggplot(year_totals25, aes(x = Year, y = Total_Interactions)) +
+  geom_line() +
+  geom_point(aes(colour = Total_Interactions), size = 4) +
+  scale_colour_gradient(
+    low = "pink",
+    high = "darkred"
+  ) +
+  labs(
+    title = "Total Interactions by Year",
+    x = "Year",
+    y = "Total Interactions",
+    colour = "Interactions"
+  ) +
+  theme_minimal()
+```
+
+# I changed all the different trawlings (beam & fish) into one Trawling name. 
+```{r}
+ndf <- df %>%
+  mutate(Fishing_Method = ifelse(
+    Fishing_Method %in% c("Beam trawling", "Fish trawling", "Trawling"),
+    "Trawling",
+    Fishing_Method
+  ))
+```
+
+# I want to see whether there were more interactions in the east coast fishing area or Gulf 
+# first i made a new data frame called 'region' which had the different regions, with the total count AND percentage. from here I could see where majority of the interactions were (answer: east coast, 98%). 
+```{r}
+region <- df %>%
+  group_by(Region) %>%
+  summarise(Total_Interactions = sum(Total_Interactions, na.rm = TRUE)) %>%
+  mutate(Percentage = Total_Interactions / sum(Total_Interactions) * 100)
+```
+
+# method_counts - this is a table of all the fishing methods used, how many rows of data included a particular fishing method where they had an interaction with an animal AND the number of interactions or animals caught during that particular fishing method/row. 
+```{r}
+method_counts <- ndf %>%
+  group_by(Fishing_Method) %>%
+  summarise(
+    n_rows = n(),
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE)
+  )
+``` 
+
+```{r}
+write_xlsx(method_counts,
+           "method_counts.xlsx")
+```
+
+```{r}
+method_counts %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "method_counts_table.png",
+    zoom = 3
+  )
+```
+
+# making a new data frame with just the top 4 fishing methods (Tunnel Netting, Trawling, Gillnetting, Eel Trap)
+
+```{r}
+top_methods <- method_counts %>%
+  filter(Fishing_Method %in% c("Tunnel Netting", "Trawling", 
+                               "Gillnetting", "Eel Trap"))
+
+top_methods
+```
+
+# now attempting to make a bar graph to show this... 
+
+```{r}
+ggplot(top_methods, aes(x = Fishing_Method, y = Total_Interactions)) +
+  geom_bar(fill = "orange", stat = "identity") +
+  labs(
+    title = "Top Fishing Methods by Interaction",
+    x = "Fishing Method",
+    y = "Number of Interactions"
+  ) +
+  theme_minimal()
+```
+# Now i wanted to add the number of times each fishing method was mentioned throughout the years to show that even though gillnetting shows up the most, it actually has the least amount of interactions with the marine animals, while opposite to that, Tunnel Netting has the lowest number of mentions, but a huge number animal interactions. 
+```{r}
+scale_factor <- max(top_methods$Total_Interactions, na.rm = TRUE) /
+                max(top_methods$n_rows, na.rm = TRUE)
+
+ggplot(
+  top_methods,
+  aes(x = reorder(Fishing_Method, -n_rows))
+) +
+  geom_col(aes(y = Total_Interactions), fill = "orange") +
+  geom_line(
+    aes(y = n_rows * scale_factor, group = 1),
+    colour = "red"
+  ) +
+  geom_point(
+    aes(y = n_rows * scale_factor),
+    colour = "red",
+    size = 3
+  ) +
+  scale_y_continuous(
+    name = "Number of Interactions",
+    sec.axis = sec_axis(
+      ~ . / scale_factor,
+      name = "Fishing Effort"
+    )
+  ) +
+  labs(
+    title = "Top Fishing Methods by Interaction",
+    x = "Fishing Method"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+ggsave(
+  "interactions.png",
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+```
+
+# now doing what i did with fishing methods but with animal counts to see how many times eah particular species was mentioned and how many of them were caught/interacted with by a fishing method. 
+
+```{r}
+animal_counts <- ndf %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    n_rows = n(),
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE)
+  )
+``` 
+
+```{r}
+animal_counts %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "animal_counts_table.png",
+    zoom = 3
+  )
+```
+
+# I want to make a graph of all the species interactions with tunnel netting 
+# i have just made a data frame that only includes the rows with tunnel netting (96) 
+```{r}
+tunnel_netting_df <- ndf %>%
+  filter(Fishing_Method == "Tunnel Netting")
+```
+
+# now i want to graph it. I want the sum of all species interactions. 
+# first we made a data frame with species interactions summed up. 
+
+```{r}
+si_tn <- tunnel_netting_df %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE)
+  ) %>%
+  mutate(
+    Percentage = round((Total_Interactions / sum(Total_Interactions)) * 100, 2)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+si_tn %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "tunnel_netting_table.png",
+    zoom = 3
+  )
+```
+
+```{r}
+ggplot(
+  si_tn,
+  aes(
+    x = reorder(Species_Common_Name, Total_Interactions),
+    y = Total_Interactions
+  )
+) +
+  geom_col(fill = "pink") +
+  coord_flip() +
+  labs(
+    title = "Total Interactions by Species for Tunnel Netting",
+    x = "Species",
+    y = "Total Interactions"
+  ) +
+  theme_minimal()
+```
+# now i want to do this same thing but with trawling 
+```{r}
+trawling_df <- ndf %>%
+  filter(Fishing_Method == "Trawling")
+```
+
+```{r}
+si_trawl <- trawling_df %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE)
+  ) %>%
+  mutate(
+    Percentage = round((Total_Interactions / sum(Total_Interactions)) * 100, 2)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+si_trawl %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "trawl_table.png",
+    zoom = 3
+  )
+```
+
+# now i want to do this same thing but with eel netting 
+```{r}
+eel_trap_df <- ndf %>%
+  filter(Fishing_Method == "Eel Trap")
+```
+
+```{r}
+si_eel_trap <- eel_trap_df %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE)
+  ) %>%
+  mutate(
+    Percentage = round((Total_Interactions / sum(Total_Interactions)) * 100, 2)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+si_eel_trap %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "eel_table.png",
+    zoom = 3
+  )
+```
+
+# and finally one for gillnetting because its top 4 fishing methods. 
+
+```{r}
+gillnettingdf <- ndf %>%
+  filter(Fishing_Method == "Gillnetting")
+```
+
+```{r}
+si_gillnetting <- gillnettingdf %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE)
+  ) %>%
+  mutate(
+    Percentage = round((Total_Interactions / sum(Total_Interactions)) * 100, 2)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+si_gillnetting %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "gillnetting_table.png",
+    zoom = 3
+  )
+```
+
+# getting a summary table of tunnel netting, species, interactions & alive, injured and dead. 
+
+```{r}
+tn_summary <- ndf %>%
+  filter(Fishing_Method == "Tunnel Netting") %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+tn_summary %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "tunnelnettingalivedead_table.png",
+    zoom = 3
+  )
+```
+
+# top 4 fishing methods with alive dead and injured summaries 
+
+```{r}
+trial_top4_methods <- ndf %>%
+  group_by(Fishing_Method) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE)
+  ) %>%
+  arrange(desc(Total_Interactions)) %>%
+  slice(1:4)
+```
+
+```{r}
+trial_top4_methods %>%
+  arrange(desc(Dead)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "top4deadalive_table.png",
+    zoom = 3
+  )
+```
+
+```{r}
+trial_top4_methods_long <- trial_top4_methods %>%
+  select(Fishing_Method, Alive, Injured, Dead) %>%
+  pivot_longer(
+    cols = c(Alive, Injured, Dead),
+    names_to = "Outcome",
+    values_to = "Count"
+  )
+
+ggplot(trial_top4_methods_long,
+       aes(x = Fishing_Method, y = Count, fill = Outcome)) +
+  geom_bar(stat = "identity") +
+  labs(
+    title = "Alive, Injured and Dead Interactions by Fishing Method",
+    x = "Fishing Method",
+    y = "Number of Interactions"
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Alive" = "lightgreen",
+      "Injured" = "#F2E338",
+      "Dead" = "#F23838"
+    )
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+```{r}
+ggsave(
+  "top4_fishing_methods.png",
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+```
+
+# now we're doing the same thing but with trawling. 
+```{r}
+trawl_summary <- ndf %>%
+  filter(Fishing_Method == "Trawling") %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+trawl_summary %>%
+  arrange(desc(Total_Interactions)) %>%
+  kable(caption = "Interactions by Fishing Method") %>%
+  kable_styling(
+    full_width = FALSE,
+    bootstrap_options = c("striped", "hover")
+  ) %>%
+  save_kable(
+    "trawlalivedead_table.png",
+    zoom = 3
+  )
+```
+
+```{r}
+gill_summary <- ndf %>%
+  filter(Fishing_Method == "Gillnetting") %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+```{r}
+eel_summary <- ndf %>%
+  filter(Fishing_Method == "Eel Trap") %>%
+  group_by(Species_Common_Name) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE)
+  ) %>%
+  arrange(desc(Total_Interactions))
+```
+
+##### Now just making yearly summary data frames of interactions, dead, injured and alive. 
+
+# TUNNEL NETTING 
+
+```{r}
+tn_yearly <- ndf %>%
+  filter(Fishing_Method == "Tunnel Netting") %>%
+  group_by(Year) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(Year)
+```
+
+# TRAWLING 
+
+```{r}
+trawl_yearly <- ndf %>%
+  filter(Fishing_Method == "Trawling") %>%
+  group_by(Year) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(Year)
+```
+
+#GILLNETTING 
+
+```{r}
+gill_yearly <- ndf %>%
+  filter(Fishing_Method == "Gillnetting") %>%
+  group_by(Year) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(Year)
+```
+
+# EEL NET 
+
+```{r}
+eel_yearly <- ndf %>%
+  filter(Fishing_Method == "Eel Trap") %>%
+  group_by(Year) %>%
+  summarise(
+    Total_Interactions = sum(Total_Interactions, na.rm = TRUE),
+    Alive = sum(Alive, na.rm = TRUE),
+    Injured = sum(Injured, na.rm = TRUE),
+    Dead = sum(Dead, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(Year)
+```
+
+# Making a graph of TUNNEL NETTING yearly interactions from 2016 to 2025. 
+
+```{r}
+ggplot(
+  tn_yearly %>%
+    filter(Year >= 2016 & Year <= 2025),
+  aes(x = Year, y = Total_Interactions)
+) +
+  geom_line(
+    colour = "firebrick4",
+    linewidth = 1
+  ) +
+  geom_point(
+    aes(colour = Total_Interactions),
+    size = 4
+  ) +
+  scale_colour_gradient(
+    low = "#FEE5D9",
+    high = "#A50F15"
+  ) +
+  scale_x_continuous(
+    breaks = 2016:2025
+  ) +
+  labs(
+    title = "Tunnel Netting Interactions by Year (2016-2025)",
+    subtitle = "Darker points indicate more interactions",
+    x = "Year",
+    y = "Total Interactions",
+    colour = "Interactions"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+```{r}
+tunnel_long <- tn_yearly %>%
+  pivot_longer(
+    cols = c(Total_Interactions, Alive, Injured, Dead),
+    names_to = "Metric",
+    values_to = "Count"
+  )
+
+ggplot(
+  tunnel_long %>%
+    filter(Year >= 2006 & Year <= 2025),
+  aes(x = Year, y = Count, colour = Metric)
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  scale_x_continuous(
+    breaks = seq(2016, 2025, by = 2)
+  ) +
+  scale_colour_manual(
+    values = c(
+      "Total_Interactions" = "black",
+      "Alive" = "forestgreen",
+      "Injured" = "orange",
+      "Dead" = "firebrick"
+    )
+  ) +
+  labs(
+    title = "Tunnel Netting Interactions by Year & Outcomes",
+    x = "Year",
+    y = "Count",
+    colour = NULL
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+# Making a graph of TRAWLING yearly interactions from 2006 to 2025 
+
+```{r}
+ggplot(
+  trawl_yearly %>%
+    filter(Year >= 2006 & Year <= 2025),
+  aes(x = Year, y = Total_Interactions)
+) +
+  geom_line(
+    colour = "firebrick4",
+    linewidth = 1
+  ) +
+  geom_point(
+    aes(colour = Total_Interactions),
+    size = 4
+  ) +
+  scale_colour_gradient(
+    low = "#FEE5D9",
+    high = "#A50F15"
+  ) +
+  scale_x_continuous(
+    breaks = seq(2006, 2025, by = 4)
+  ) +
+  labs(
+    title = "Trawling Interactions by Year (2016-2025)",
+    x = "Year",
+    y = "Total Interactions",
+    colour = "Interactions"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+```{r}
+trawl_long <- trawl_yearly %>%
+  pivot_longer(
+    cols = c(Total_Interactions, Alive, Injured, Dead),
+    names_to = "Metric",
+    values_to = "Count"
+  )
+
+ggplot(
+  trawl_long %>%
+    filter(Year >= 2006 & Year <= 2025),
+  aes(x = Year, y = Count, colour = Metric)
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  scale_x_continuous(
+    breaks = seq(2006, 2025, by = 4)
+  ) +
+  scale_colour_manual(
+    values = c(
+      "Total_Interactions" = "black",
+      "Alive" = "forestgreen",
+      "Injured" = "orange",
+      "Dead" = "firebrick"
+    )
+  ) +
+  labs(
+    title = "Trawling Interactions by Year",
+    subtitle = "Total interactions and interaction outcomes",
+    x = "Year",
+    y = "Count",
+    colour = NULL
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+# GILLNETTING 
+
+```{r}
+ggplot(
+  gill_yearly %>%
+    filter(Year >= 2006 & Year <= 2025),
+  aes(x = Year, y = Total_Interactions)
+) +
+  geom_line(
+    colour = "firebrick4",
+    linewidth = 1
+  ) +
+  geom_point(
+    aes(colour = Total_Interactions),
+    size = 4
+  ) +
+  scale_colour_gradient(
+    low = "#FEE5D9",
+    high = "#A50F15"
+  ) +
+  scale_x_continuous(
+    breaks = seq(2006, 2025, by = 4)
+  ) +
+  labs(
+    title = "Gillnetting Interactions by Year (2016-2025)",
+    x = "Year",
+    y = "Total Interactions",
+    colour = "Interactions"
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+```{r}
+gill_long <- gill_yearly %>%
+  pivot_longer(
+    cols = c(Total_Interactions, Alive, Injured, Dead),
+    names_to = "Metric",
+    values_to = "Count"
+  )
+
+ggplot(
+  gill_long %>%
+    filter(Year >= 2006 & Year <= 2025),
+  aes(x = Year, y = Count, colour = Metric)
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  scale_x_continuous(
+    breaks = seq(2006, 2025, by = 4)
+  ) +
+  scale_colour_manual(
+    values = c(
+      "Total_Interactions" = "black",
+      "Alive" = "forestgreen",
+      "Injured" = "orange",
+      "Dead" = "firebrick"
+    )
+  ) +
+  labs(
+    title = "Gillnetting Interactions by Year",
+    subtitle = "Total interactions and interaction outcomes",
+    x = "Year",
+    y = "Count",
+    colour = NULL
+  ) +
+  theme_minimal(base_size = 14)
+```
+
+
+
+
+
+
+
+
+
+
+
+
